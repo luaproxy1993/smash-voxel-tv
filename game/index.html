@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#080a0f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0f1a'/%3E%3Crect x='6' y='6' width='20' height='20' fill='none' stroke='%2300f0ff' stroke-width='3'/%3E%3Crect x='12' y='12' width='8' height='8' fill='%23ff22bb'/%3E%3C/svg%3E" />
+  <title>SMASH VOXEL TV — Twin-Stick Voxel Arena Shooter</title>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD Layer -->
+    <div id="hud" class="hidden">
+      <!-- Top Left: HP, DASH, SCORE, MULTIPLIER (Image 1 faithful) -->
+      <div id="hud-top-left">
+        <div class="stat-row">
+          <span class="stat-label">HP</span>
+          <div id="hp-pips" class="pip-bar hp-bar"></div>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">DASH</span>
+          <div id="dash-pips" class="pip-bar dash-bar"></div>
+        </div>
+        <div id="score-display">00000000</div>
+        <div id="combo-row">
+          <span id="combo-display">x1</span>
+          <div id="combo-bar-wrap"><div id="combo-bar-fill"></div></div>
+        </div>
+        <div id="overdrive-badge" class="hidden">OVERDRIVE</div>
+      </div>
+
+      <!-- Top Center: Room Name & Boss HP Bar -->
+      <div id="hud-top-center">
+        <div id="room-banner">CENTRAL COLISEUM</div>
+        <div id="wave-status">WAVE 1 / 2 · 0 HOSTILES</div>
+        <div id="boss-hud" class="hidden">
+          <div class="boss-title">MUTOID OVERLORD MK-IV</div>
+          <div id="boss-hp-segments" class="boss-hp-segments"></div>
+        </div>
+      </div>
+
+      <!-- Top Right: Neon Minimap (Image 1 faithful) -->
+      <div id="hud-top-right">
+        <div class="minimap-frame">
+          <div class="minimap-compass">N</div>
+          <canvas id="minimap-canvas" width="168" height="156"></canvas>
+        </div>
+        <div class="top-right-tools">
+          <div id="fps-badge">60 FPS</div>
+          <button id="btn-audio" class="hud-icon-btn" aria-label="Toggle music">🔊</button>
+          <button id="btn-fullscreen" class="hud-icon-btn" aria-label="Fullscreen">⛶</button>
+        </div>
+      </div>
+
+      <!-- Bottom Left: Active Weapon Badge + 1-5 Switcher -->
+      <div id="hud-bottom-left">
+        <div id="weapon-badge">
+          <div id="weapon-icon-box"></div>
+          <div class="weapon-info">
+            <div id="weapon-name">PLASMA MINIGUN</div>
+            <div id="weapon-ammo">∞</div>
+          </div>
+        </div>
+        <div id="weapon-hotbar"></div>
+      </div>
+
+      <!-- Bottom Right: Compact Controls & Mute -->
+      <div id="hud-bottom-right">
+        <div class="ctrl-pill"><kbd>WASD</kbd> Move · <kbd>Mouse</kbd> Aim/Fire · <kbd>Space</kbd> Dash · <kbd>1-5</kbd> Weapons · <kbd>M</kbd> Mute</div>
+      </div>
+
+      <!-- Floating Arcade Popups Container -->
+      <div id="popups-layer"></div>
+    </div>
+
+    <!-- Touch Dual-Stick Controls (auto-shown on touch devices) -->
+    <!-- Floating multi-touch dual sticks (auto-shown on touch devices / portrait) -->
+    <div id="touch-controls" class="hidden">
+      <div id="touch-zone-left" class="touch-zone"></div>
+      <div id="touch-zone-right" class="touch-zone"></div>
+      <div id="stick-left" class="touch-stick"><div class="stick-knob"></div><span class="stick-label">MOVE</span></div>
+      <div id="stick-right" class="touch-stick aim"><div class="stick-knob"></div><span class="stick-label">FIRE</span></div>
+      <button id="touch-dash-btn" class="touch-btn dash-btn" aria-label="Dash">
+        <svg class="dash-ring" viewBox="0 0 72 72"><circle class="dash-ring-bg" cx="36" cy="36" r="32"/><circle id="dash-ring-fill" class="dash-ring-fill" cx="36" cy="36" r="32"/></svg>
+        <span class="dash-label">DASH</span>
+        <span id="dash-charge-dots" class="dash-dots"><i></i><i></i><i></i></span>
+      </button>
+    </div>
+
+    <!-- Start Title Overlay -->
+    <div id="start-overlay" class="modal-overlay">
+      <div class="modal-card">
+        <div class="studio-tag">LIVE BROADCAST · STUDIO 1990</div>
+        <h1 class="game-title">SMASH <span>VOXEL</span> TV</h1>
+        <p class="game-subtitle">TWIN-STICK PBR VOXEL ARENA SHOOTER · 7-ROOM STUDIO COMPLEX</p>
+        <div class="feature-grid">
+          <div><strong>TWIN-STICK</strong><br/>WASD + Mouse / Dual Gamepad / Touch</div>
+          <div><strong>5 WEAPONS</strong><br/>Minigun · Scatter · Rail · Missiles · Saw</div>
+          <div><strong>HIGH-SPEED</strong><br/>3-Charge Cyan Dash + Conveyor Boosts</div>
+          <div><strong>BIG MAP + BOSS</strong><br/>7 Connected Rooms · Mutoid Overlord</div>
+        </div>
+        <button id="btn-start" class="arcade-btn">INSERT COIN · PRESS START</button>
+        <div class="hint-line desktop-hint">TIP: Dash through bullets &amp; lure hordes near red barrels · Press [1-5] or Scroll to swap weapons · [M] Mute</div>
+        <div class="hint-line touch-hint">LEFT THUMB: drag anywhere on left to MOVE · RIGHT THUMB: drag to AIM &amp; AUTO-FIRE · Tap DASH to dodge through bullets</div>
+      </div>
+    </div>
+
+    <!-- Game Over / Victory Overlay -->
+    <div id="end-overlay" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div id="end-tag" class="studio-tag">BROADCAST ENDED</div>
+        <h2 id="end-title" class="game-title">GAME <span>OVER</span></h2>
+        <div id="end-stats" class="end-stats"></div>
+        <button id="btn-restart" class="arcade-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
