@@ -757,13 +757,14 @@ body.touch-ui #hud-bottom-right { display: none; }
   #hud-bottom-left {
     left: 50%;
     transform: translateX(-50%);
-    bottom: calc(262px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(196px + env(safe-area-inset-bottom, 0px));
     flex-direction: column-reverse;
     align-items: center;
     gap: 5px;
     width: 96vw;
   }
   #weapon-badge {
+    display: none;
     min-width: 0;
     padding: 3px 10px 3px 6px;
     gap: 6px;
@@ -774,7 +775,9 @@ body.touch-ui #hud-bottom-right { display: none; }
   #weapon-name { font-size: 11px; letter-spacing: 1px; }
   #weapon-ammo { display: none; }
   #weapon-hotbar {
-    width: 100%;
+    /* Leave the right side free for the DASH button so the strip can sit lower */
+    width: calc(100% - 84px);
+    margin-right: 84px;
     justify-content: center;
     gap: 5px;
   }

@@ -549,26 +549,131 @@ export class WorldMap {
         return true;
       }
     }
-    // Inside any corridor whose connected rooms are not locked?
+    // Inside any doorway corridor whose connected rooms are not locked?
     for (const c of this.corridors) {
-      if (x >= c.minX + radius && x <= c.maxX - radius && z >= c.minZ + radius && z <= c.maxZ - radius) {
-        const rA = this.rooms.get(c.roomA);
-        const rB = this.rooms.get(c.roomB);
-        if ((rA && rA.active && !rA.cleared) || (rB && rB.active && !rB.cleared)) {
-          return false;
-        }
-        return true;
+      if (this._inCorridor(c, x, z, radius)) {
+        return !this._corridorLocked(c);
       }
+    }
+    // Doorway mouth: the seam between a room interior and its corridor, where the
+    // radius-shrunk room edge and corridor edge leave a thin band. Only the doorway
+    // opening itself (within DOOR_HALF_W of the door centre line) counts, so this can
+    // never open a path through the solid wall segments beside a door.
+    for (const c of this.corridors) {
+      if (this._inDoorMouth(c, x, z, radius) && !this._corridorLocked(c)) return true;
     }
     return false;
   }
 
+  _inCorridor(c, x, z, radius) {
+    return x >= c.minX + radius && x <= c.maxX - radius && z >= c.minZ + radius && z <= c.maxZ - radius;
+  }
+
+  _corridorLocked(c) {
+    const rA = this.rooms.get(c.roomA);
+    const rB = this.rooms.get(c.roomB);
+    return Boolean((rA && rA.active && !rA.cleared) || (rB && rB.active && !rB.cleared));
+  }
+
+  _inDoorMouth(c, x, z, radius) {
+    const horiz = (c.maxX - c.minX) > (c.maxZ - c.minZ);
+    if (horiz) {
+      const midZ = (c.minZ + c.maxZ) / 2;
+      return Math.abs(z - midZ) <= DOOR_HALF_W - radius && x >= c.minX - 3.0 && x <= c.maxX + 3.0;
+    }
+    const midX = (c.minX + c.maxX) / 2;
+    return Math.abs(x - midX) <= DOOR_HALF_W - radius && z >= c.minZ - 3.0 && z <= c.maxZ + 3.0;
+  }
+
+  /** Nearest walkable point to (x, z), searched in expanding rings. */
+  findNearestWalkable(x, z, radius = 0.72, preferRoom = null) {
+    if (this.isWalkable(x, z, radius)) return { x, z };
+    if (preferRoom) {
+      // Prefer pushing toward the interior of the preferred room first
+      const dx = preferRoom.cx - x, dz = preferRoom.cz - z;
+      const d = Math.hypot(dx, dz) || 1;
+      for (let s = 0.25; s <= 14; s += 0.25) {
+        const px = x + (dx / d) * s, pz = z + (dz / d) * s;
+        if (this.isWalkable(px, pz, radius) && this.isInsideRoom(preferRoom, px, pz, radius)) return { x: px, z: pz };
+      }
+    }
+    for (let r = 0.25; r <= 16; r += 0.25) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (this.isWalkable(px, pz, radius)) return { x: px, z: pz };
+      }
+    }
+    return null;
+  }
+
+  isInsideRoom(room, x, z, margin = 0) {
+    return Math.abs(x - room.cx) <= room.hw - margin && Math.abs(z - room.cz) <= room.hd - margin;
+  }
+
+  /** True once the player is clearly inside the room interior (past the doorway by `margin`). */
+  isDeepInsideRoom(room, x, z, margin = 3.8) {
+    return this.isInsideRoom(room, x, z, margin);
+  }
+
+  /**
+   * If (x, z) is inside/near a closed blast door of an active room (or otherwise not walkable),
+   * return a safe interior point; otherwise null.
+   */
+  unstuckPoint(x, z, radius = 0.72) {
+    if (this.isWalkable(x, z, radius)) return null;
+    // Find the active locked room this point most likely belongs to / came from
+    let best = null, bestD = Infinity;
+    for (const room of this.rooms.values()) {
+      if (!(room.active && !room.cleared)) continue;
+      const d = Math.hypot(x - room.cx, z - room.cz);
+      if (d < bestD) { bestD = d; best = room; }
+    }
+    return this.findNearestWalkable(x, z, radius, best);
+  }
+
   resolveMovement(x, z, dx, dz, radius = 0.68) {
+    // If the current position is somehow invalid (e.g. a door closed on top of us), escape first.
+    if (!this.isWalkable(x, z, radius)) {
+      const safe = this.unstuckPoint(x, z, radius);
+      if (safe) { x = safe.x; z = safe.z; }
+    }
+
+    // Sub-step large moves (dash / speed pads / low FPS) so nothing tunnels through a closed door.
+    const dist = Math.hypot(dx, dz);
+    const steps = Math.max(1, Math.ceil(dist / 0.3));
+    const sx = dx / steps, sz = dz / steps;
+    for (let i = 0; i < steps; i++) {
+      const r = this._resolveStep(x, z, sx, sz, radius);
+      if (r.x === x && r.z === z && steps > 1) {
+        // blocked: try remaining as one slide step then stop
+        const r2 = this._resolveStep(x, z, sx * (steps - i), sz * (steps - i), radius);
+        x = r2.x; z = r2.z;
+        break;
+      }
+      x = r.x; z = r.z;
+    }
+    return { x, z };
+  }
+
+  _resolveStep(x, z, dx, dz, radius) {
     let nx = x + dx;
     let nz = z + dz;
 
-    if (!this.isWalkable(nx, z, radius)) nx = x;
-    if (!this.isWalkable(nx, nz, radius)) nz = z;
+    // Axis-separated slide, with a small "corner slide" fallback so seams never zero movement.
+    if (!this.isWalkable(nx, z, radius)) {
+      nx = x;
+    }
+    if (!this.isWalkable(nx, nz, radius)) {
+      nz = z;
+    }
+    if (nx === x && nz === z && (dx !== 0 || dz !== 0)) {
+      // Try the other axis order (helps when sliding along diagonal contacts)
+      let ax = x + dx, az = z + dz;
+      if (!this.isWalkable(x, az, radius)) az = z;
+      if (!this.isWalkable(ax, az, radius)) ax = x;
+      if (ax !== x || az !== z) { nx = ax; nz = az; }
+    }
 
     // Collide with intact crates/barrels
     for (const p of this.props) {
@@ -580,8 +685,9 @@ export class WorldMap {
       if (d2 < minD * minD && d2 > 0.0001) {
         const d = Math.sqrt(d2);
         const push = minD - d;
-        nx += (vx / d) * push;
-        nz += (vz / d) * push;
+        const px = nx + (vx / d) * push;
+        const pz = nz + (vz / d) * push;
+        if (this.isWalkable(px, pz, radius)) { nx = px; nz = pz; }
       }
     }
     return { x: nx, z: nz };

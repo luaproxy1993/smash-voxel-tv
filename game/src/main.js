@@ -630,11 +630,22 @@ function animate(now) {
     }
 
     // Room detection & wave spawning
+    // Safety net: if the player is ever inside a closed door / invalid spot, push them to safety.
+    const safePt = worldMap.unstuckPoint(p.x, p.z, 0.72);
+    if (safePt) { p.x = safePt.x; p.z = safePt.z; }
+
     const room = worldMap.getRoomAt(p.x, p.z);
     if (room) {
       state.currentRoomId = room.id;
-      if (!room.active && !room.cleared) {
+      // Only lock the blast doors once the player is clearly inside the room interior
+      // (>= ~3.8 units past the inner wall), never while still in the doorway/corridor.
+      if (!room.active && !room.cleared && worldMap.isDeepInsideRoom(room, p.x, p.z, 3.8)) {
         startRoomEncounter(room);
+        // Extra safety: nudge the player inward if a closing door is anywhere near them.
+        if (!worldMap.isDeepInsideRoom(room, p.x, p.z, 0.72 + 1.0) || !worldMap.isWalkable(p.x, p.z, 0.72)) {
+          p.x = Math.max(room.cx - room.hw + 4.0, Math.min(room.cx + room.hw - 4.0, p.x));
+          p.z = Math.max(room.cz - room.hd + 4.0, Math.min(room.cz + room.hd - 4.0, p.z));
+        }
       }
       if (room.active && !room.cleared) {
         if (state.waveSpawnQueue.length > 0) {
